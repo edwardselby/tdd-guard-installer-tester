@@ -1,6 +1,5 @@
 {
   "selected_modules": [
-    "core-flexible",
     "strict-json-responses",
     "test-duplication",
     "comment-violations",
@@ -8,12 +7,11 @@
     "fake-implementation",
     "refactoring-guidance",
     "backend-frameworks",
-    "pytest",
-    "advanced-evasion",
+    "core-strict",
     "meta"
   ],
-  "generate_tests": false,
-  "target_path": "/Users/edward/PycharmProjects/data-aggregation-microservice",
+  "generate_tests": true,
+  "target_path": "/Users/paska/feed-orchestrator-v2",
   "model_id": "claude-sonnet-4-0",
   "enable_hooks": true,
   "copy_instructions": true,

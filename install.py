@@ -1298,7 +1298,9 @@ def has_tdd_guard_hooks(hooks_config: dict) -> bool:
 
 # Known TDD Guard deny patterns
 TDD_GUARD_DENY_PATTERNS = {
-    "Read(.claude/tdd-guard/**)",
+    "Read(.claude/tdd-guard/lib/**)",
+    "Read(.claude/tdd-guard/modules/**)",
+    "Read(.claude/tdd-guard/hooks/**)",
     "Bash(echo:*)",
     "Bash(printf:*)",
     "Bash(sed:*)",
@@ -1423,18 +1425,18 @@ def create_hooks(enabled: bool, target_path: Path, wizard_mode: str = 'custom') 
             "PreToolUse": [
                 {
                     "matcher": "Write|Edit|MultiEdit|TodoWrite",
-                    "hooks": [{"type": "command", "command": "tdd-guard"}]
+                    "hooks": [{"type": "command", "command": "./.claude/tdd-guard/hooks/tdd-guard-dynamic"}]
                 }
             ],
             "UserPromptSubmit": [
                 {
-                    "hooks": [{"type": "command", "command": "tdd-guard"}]
+                    "hooks": [{"type": "command", "command": "./.claude/tdd-guard/hooks/tdd-guard-dynamic"}]
                 }
             ],
             "SessionStart": [
                 {
                     "matcher": "startup|resume|clear",
-                    "hooks": [{"type": "command", "command": "tdd-guard"}]
+                    "hooks": [{"type": "command", "command": "./.claude/tdd-guard/hooks/tdd-guard-dynamic"}]
                 }
             ]
         }
@@ -1475,6 +1477,79 @@ def create_hooks(enabled: bool, target_path: Path, wizard_mode: str = 'custom') 
 
     except Exception as e:
         print(f"Warning: Failed to create hooks: {e}")
+        return False
+
+def deploy_dynamic_system(target_path: Path) -> bool:
+    """
+    Deploy the complete dynamic TDD Guard system to target project.
+
+    Copies:
+    - lib/ (Python modules for phase detection and instruction loading)
+    - hooks/tdd-guard-dynamic (executable hook script)
+    - modules/ (phase-specific instruction files)
+    - Initializes .current-phase state
+
+    :param target_path: Path to target project
+    :return: Success status
+    """
+    import shutil
+
+    console = get_console()
+    installer_dir = Path(__file__).parent
+
+    try:
+        # Create directory structure
+        tdd_guard_dir = target_path / '.claude' / 'tdd-guard'
+        lib_dir = tdd_guard_dir / 'lib'
+        hooks_dir = tdd_guard_dir / 'hooks'
+        modules_dir = tdd_guard_dir / 'modules'
+        data_dir = tdd_guard_dir / 'data'
+
+        for dir_path in [lib_dir, hooks_dir, modules_dir, data_dir]:
+            dir_path.mkdir(parents=True, exist_ok=True)
+
+        # Copy lib/ directory (Python modules)
+        source_lib = installer_dir / 'lib'
+        if not source_lib.exists():
+            console.print(f"[red]✗ Source lib directory not found: {source_lib}[/red]")
+            return False
+
+        for lib_file in source_lib.glob('*.py'):
+            shutil.copy2(lib_file, lib_dir / lib_file.name)
+
+        # Copy hooks/tdd-guard-dynamic (executable hook script)
+        source_hook = installer_dir / 'hooks' / 'tdd-guard-dynamic'
+        if not source_hook.exists():
+            console.print(f"[red]✗ Source hook script not found: {source_hook}[/red]")
+            return False
+
+        target_hook = hooks_dir / 'tdd-guard-dynamic'
+        shutil.copy2(source_hook, target_hook)
+        target_hook.chmod(0o755)  # Make executable
+
+        # Copy modules/ directory (phase-specific instructions)
+        source_modules = installer_dir / 'modules'
+        if not source_modules.exists():
+            console.print(f"[red]✗ Source modules directory not found: {source_modules}[/red]")
+            return False
+
+        # Copy all module subdirectories
+        for module_subdir in source_modules.iterdir():
+            if module_subdir.is_dir():
+                target_module_dir = modules_dir / module_subdir.name
+                if target_module_dir.exists():
+                    shutil.rmtree(target_module_dir)
+                shutil.copytree(module_subdir, target_module_dir)
+
+        # Initialize phase state
+        phase_state_file = data_dir / '.current-phase'
+        phase_state_file.write_text('planning')
+
+        console.print(f"[green]✓ Dynamic system deployed to {target_path.name}[/green]")
+        return True
+
+    except Exception as e:
+        console.print(f"[red]✗ Failed to deploy dynamic system: {e}[/red]")
         return False
 
 def copy_instructions_to_ide(enabled: bool, instructions_content: str, target_path: Path) -> bool:
@@ -1578,7 +1653,11 @@ def configure_enforcement(protect_settings: bool, block_bypass: bool, target_pat
         deny_patterns = []
 
         if protect_settings:
-            deny_patterns.append("Read(.claude/tdd-guard/**)")
+            deny_patterns.extend([
+                "Read(.claude/tdd-guard/lib/**)",
+                "Read(.claude/tdd-guard/modules/**)",
+                "Read(.claude/tdd-guard/hooks/**)"
+            ])
 
         if block_bypass:
             deny_patterns.extend([
@@ -2017,6 +2096,58 @@ def generate_combined_instructions(modules: List[str]) -> Tuple[str, str]:
 
     return '\n'.join(instructions_parts), '\n'.join(test_parts)
 
+def run_migration_to_dynamic(target_path: Path, console: Console) -> bool:
+    """
+    Run migration script to convert static installation to dynamic.
+
+    Args:
+        target_path: Path to target project
+        console: Rich console for output
+
+    Returns:
+        bool: True if migration succeeded
+    """
+    import subprocess
+
+    console.print()
+    console.print("[bold cyan]═══════════════════════════════════════════════════════════[/bold cyan]")
+    console.print("[bold cyan]  Upgrading to Dynamic TDD Guard System                    [/bold cyan]")
+    console.print("[bold cyan]═══════════════════════════════════════════════════════════[/bold cyan]")
+    console.print()
+
+    # Get path to migration script
+    installer_dir = Path(__file__).parent
+    migration_script = installer_dir / "migrate-to-dynamic.sh"
+
+    if not migration_script.exists():
+        console.print("[red]✗ Migration script not found: migrate-to-dynamic.sh[/red]")
+        return False
+
+    # Run migration script
+    try:
+        console.print(f"[yellow]Running migration script...[/yellow]")
+        console.print()
+
+        result = subprocess.run(
+            [str(migration_script), str(target_path)],
+            cwd=installer_dir,
+            capture_output=False,  # Show output directly
+            text=True
+        )
+
+        if result.returncode == 0:
+            console.print()
+            console.print("[green]✓ Successfully upgraded to Dynamic TDD Guard![/green]")
+            return True
+        else:
+            console.print()
+            console.print(f"[red]✗ Migration failed with code {result.returncode}[/red]")
+            return False
+
+    except Exception as e:
+        console.print(f"[red]✗ Error running migration: {e}[/red]")
+        return False
+
 def main():
     parser = argparse.ArgumentParser(
         description='TDD Guard Configuration Wizard - Interactive setup for TDD Guard with Claude IDE integration',
@@ -2165,9 +2296,12 @@ def main():
 
         # Configure pytest auto-approval
         ide_results['auto_approve_pytest'] = configure_auto_approve_pytest(ide_config['auto_approve_pytest'], target_path, wizard_mode)
+
+        # Deploy dynamic system (lib/, hooks/, modules/)
+        ide_results['dynamic_system'] = deploy_dynamic_system(target_path)
     else:
         # CLI mode without target_path - skip IDE integration
-        ide_results = {'model': False, 'hooks': False, 'instructions': False, 'ignore_patterns': False, 'auto_approve_pytest': False}
+        ide_results = {'model': False, 'hooks': False, 'instructions': False, 'ignore_patterns': False, 'auto_approve_pytest': False, 'dynamic_system': False}
 
     # Enforcement Configuration (only if target_path is set)
     if target_path:
@@ -2213,6 +2347,28 @@ def main():
     # Installation Summary (only for wizard mode with target) - Rich UI
     if target_path:
         show_installation_complete(target_path, selected_modules, ide_config, ide_results, package_installed)
+
+        # Dynamic system deployment summary
+        console = get_console()
+        console.print()
+        console.print("[cyan]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[/cyan]")
+        console.print()
+
+        if ide_results.get('dynamic_system'):
+            console.print("[bold green]✓ Dynamic TDD Guard System Installed[/bold green]")
+            console.print()
+            console.print("Features enabled:")
+            console.print("  • Phase-based instructions (12 workflow phases)")
+            console.print("  • Context-aware guidance")
+            console.print("  • Automatic phase transitions")
+            console.print("  • Event logging for analytics")
+            console.print()
+            console.print("[green]The system is ready to use. Restart Claude Code to activate.[/green]")
+        else:
+            console.print("[yellow]⚠ Dynamic system deployment skipped or failed[/yellow]")
+            console.print()
+            console.print("[cyan]You can deploy manually by running:[/cyan]")
+            console.print(f"[cyan]  ./migrate-to-dynamic.sh {target_path}[/cyan]")
 
 if __name__ == '__main__':
     main()
