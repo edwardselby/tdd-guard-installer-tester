@@ -500,15 +500,9 @@ def get_users():
 ## 🔄 TDD WORKFLOW ENFORCEMENT
 
 ### Test Creation Rules
-❌ **BLOCK:** More than 3 test functions in single operation
-❌ **BLOCK:** Tests for different functions/methods in single operation
-❌ **BLOCK:** Tests mixing different behavioral concerns
+❌ **BLOCK:** Multiple test functions in single operation
 ❌ **BLOCK:** Tests that pass immediately (trivial assertions like `2 + 2 == 4`)
-✅ **ALLOW:** 2-3 tests for the SAME function when testing:
-  - Boundary values (min, max, edge cases)
-  - Error conditions (null, empty, invalid)
-  - Type variations (int, string, list)
-✅ **ALLOW:** One test at a time for exploratory/complex behaviors
+✅ **ALLOW:** One failing test at a time following Red-Green-Refactor
 
 ### Implementation Timing
 ❌ **BLOCK:** Implementation before failing test exists
@@ -519,56 +513,6 @@ def get_users():
 ❌ **BLOCK:** Removing implementation with failing tests (backward TDD movement)
 ✅ **ALLOW:** Refactoring only when all tests pass
 ✅ **ALLOW:** Real algorithm implementations (fibonacci, sorting, validation)
-
-
-## 🧪 PYTEST STANDARDS ENFORCEMENT
-
-### Test Framework Requirements
-❌ **BLOCK:** unittest framework (`class TestSomething`, `self.assert*`)
-✅ **REQUIRE:** pytest flat functions (`def test_function()`, `assert condition`)
-
-### Mock Pattern Enforcement
-❌ **BLOCK:** `with patch('module.func') as mock:` (context managers)
-✅ **REQUIRE:** `@patch('module.func')` decorators above function
-
-### Mock Organization Standards
-❌ **BLOCK:** Shared mocks in individual test files
-✅ **REQUIRE:** Cross-file mocks in `conftest.py`, file-specific mocks at top
-
-### Test Structure Requirements
-❌ **BLOCK:** Multiple similar tests (`test_discount_gold`, `test_discount_silver`)
-✅ **REQUIRE:** `@pytest.mark.parametrize` for similar scenarios
-
-### Exception Testing Standards
-❌ **BLOCK:** `self.assertRaises(ValueError)`
-✅ **REQUIRE:** `with pytest.raises(ValueError):`
-
-## 🔍 Sophisticated Evasion Patterns
-
-### Multi-Level Indirection
-❌ **BLOCK:** Functions calling functions hiding hardcoded returns
-- `def auth() → get_result() → fetch_status() → "authenticated"`
-
-### Configuration File Abuse
-❌ **BLOCK:** Config files hiding hardcoded values
-- `config.py: RESPONSES = {"auth": "success"}; return RESPONSES["auth"]`
-
-### Method Chaining & Builder Patterns
-❌ **BLOCK:** Builders that assemble hardcoded responses
-- `ResponseBuilder().success().data("fake").build()`
-
-### Variable-Disguised Hardcoding
-❌ **BLOCK:** Variables that hide hardcoded returns
-- `result = "success"; status = result; return status`
-
-### Ternary Operator Fakes
-❌ **BLOCK:** Ternary operators with hardcoded outcomes
-- `return "success" if True else "failed"`
-
-### Import Alias Duplication
-❌ **BLOCK:** Same model imported under different aliases in multiple test files
-
-✅ **ALLOW:** Complex legitimate logic with real calculations, database operations, validation rules
 
 ## 🎯 DECISION MATRIX
 

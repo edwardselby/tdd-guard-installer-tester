@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""
+TDD Guard Dynamic Hook
+
+Dynamic phase-based instruction loading for Flask projects.
+"""
+
+import os
+import sys
+from pathlib import Path
+
+# Add lib to path
+lib_path = Path(__file__).parent.parent / 'lib'
+sys.path.insert(0, str(lib_path))
+
+from phase_detector import FlaskPhaseDetector
+from instruction_loader import AdaptiveInstructionLoader
+from event_logger import EventLogger
+
+
+# Paths
+BASE_DIR = Path(__file__).parent.parent  # .claude/tdd-guard/
+DATA_DIR = BASE_DIR / 'data'
+MODULES_DIR = BASE_DIR / 'modules'
+
+
+def read_current_phase():
+    """Read last known phase"""
+    phase_file = DATA_DIR / '.current-phase'
+    if phase_file.exists():
+        return phase_file.read_text().strip()
+    return 'planning'
+
+
+def write_current_phase(phase):
+    """Persist current phase"""
+    phase_file = DATA_DIR / '.current-phase'
+    phase_file.parent.mkdir(parents=True, exist_ok=True)
+    phase_file.write_text(phase)
+
+
+def write_instructions(instructions):
+    """Atomically write instructions.md"""
+    instructions_file = DATA_DIR / 'instructions.md'
+    instructions_file.parent.mkdir(parents=True, exist_ok=True)
+
+    # Write to temp file first (atomic)
+    temp_file = instructions_file.with_suffix('.tmp')
+    temp_file.write_text(instructions)
+
+    # Atomic rename
+    temp_file.replace(instructions_file)
+
+
+def get_phase_name(phase):
+    """Convert phase code to human-readable name"""
+    names = {
+        'planning': 'Planning & Architecture',
+        'scaffolding': 'Scaffolding',
+        'tdd-red/test-setup': 'TDD Red → Test Setup',
+        'tdd-red/test-assertions': 'TDD Red → Writing Assertions',
+        'tdd-red/test-data': 'TDD Red → Test Data & Fixtures',
+        'tdd-green/routes': 'TDD Green → Flask Routes',
+        'tdd-green/models': 'TDD Green → Flask Models',
+        'tdd-green/services': 'TDD Green → Business Logic',
+        'tdd-refactor': 'TDD Refactor',
+        'integration': 'Integration',
+        'documentation': 'Documentation',
+        'commit-prep': 'Commit Preparation'
+    }
+    return names.get(phase, phase.title())
+
+
+def main():
+    """Main hook entry point"""
+    # Parse hook context
+    tool_name = os.getenv('TOOL_NAME', 'unknown')
+    file_path = sys.argv[1] if len(sys.argv) > 1 else ''
+
+    # Fast path: Skip phase detection for read-only operations
+    if tool_name in ['Read', 'Grep', 'Glob', 'WebFetch', 'Bash']:
+        return 0
+
+    # Initialize components
+    detector = FlaskPhaseDetector()
+    loader = AdaptiveInstructionLoader(MODULES_DIR)
+    logger = EventLogger(DATA_DIR / '.phase-history.jsonl')
+
+    # Read file content for phase detection
+    try:
+        with open(file_path, 'r') as f:
+            file_content = f.read()
+    except:
+        file_content = ''
+
+    # Detect current phase
+    last_phase = read_current_phase()
+    new_phase = detector.detect_phase(file_path, file_content, tool_name, last_phase)
+
+    # Load instructions for current phase
+    instructions = loader.get_instructions(new_phase)
+
+    # Check if phase changed
+    if new_phase != last_phase:
+        # Phase transition detected - update files and log
+        write_instructions(instructions)
+        write_current_phase(new_phase)
+        logger.log_phase_transition(last_phase, new_phase)
+
+        # Notify user
+        phase_display = get_phase_name(new_phase)
+        print(f"🔄 TDD Guard: {phase_display}\n")
+
+    # CRITICAL: Always output instructions so Claude Code can see them
+    print(instructions)
+
+    # Return success
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
